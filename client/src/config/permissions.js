@@ -58,6 +58,12 @@ export const PERMISSION_GROUPS = [
         description: "Create new sales and take payments.",
       },
       {
+        key: "sales.adjust_price",
+        label: "Change prices at the till",
+        description:
+          "Agree a different price with a customer while selling (haggling).",
+      },
+      {
         key: "sales.return",
         label: "Take returns",
         description: "Take goods back from a sale and refund them.",

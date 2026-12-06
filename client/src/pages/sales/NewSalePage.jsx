@@ -11,12 +11,15 @@ import SaleSummary from "../../components/sales/SaleSummary";
 import { useAuth } from "../../context/AuthContext";
 import { useImageUrls } from "../../hooks/useImageUrls";
 import { createSale, quoteSale, saleError } from "../../data/sales";
-import { formatMoney } from "../../lib/format";
+import { formatMoney, formatDate } from "../../lib/format";
+import { handleMoneyChange } from "../../lib/amountInput";
 import {
   checkManual,
   newPayment,
   parseAmount,
+  parsePrice,
   parseQty,
+  todayLocal,
   toCents,
 } from "../../lib/saleInput";
 
@@ -27,14 +30,17 @@ export default function NewSalePage() {
   const businessId = business.id;
   const symbol = business.currency_symbol ?? "₦";
   const canManual = can("discounts.manage");
+  const canAdjust = can("sales.adjust_price");
 
   const [customer, setCustomer] = useState(null); // null = walk-in
   const [cart, setCart] = useState([]);
   const [promo, setPromo] = useState("");
   const [manualOn, setManualOn] = useState(false);
   const [manual, setManual] = useState({ type: "percent", value: "" });
+  const manualCheck = checkManual(manualOn, manual);
   const [payments, setPayments] = useState(() => [newPayment()]);
   const [notes, setNotes] = useState("");
+  const [saleDate, setSaleDate] = useState(todayLocal);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [done, setDone] = useState(null); // the success panel
@@ -46,22 +52,27 @@ export default function NewSalePage() {
   const items = cart.map((l) => ({
     productId: l.productId,
     quantity: parseQty(l.quantity),
+    unitPrice: l.adjusted ? parsePrice(l.agreed) : null,
   }));
   const allQtyValid =
     cart.length > 0 && items.every((i) => i.quantity !== null);
-  const manualCheck = checkManual(manualOn, manual);
+  const allPricesValid = cart.every(
+    (l) => !l.adjusted || parsePrice(l.agreed) !== null,
+  );
   const effectiveManual =
     manualCheck.active && manualCheck.valid
       ? { type: manual.type, value: manualCheck.value }
       : null;
   const promoClean = promo.trim();
-  const canQuote = allQtyValid && !(manualCheck.active && !manualCheck.valid);
-
+  const canQuote =
+    allQtyValid &&
+    allPricesValid &&
+    !(manualCheck.active && !manualCheck.valid);
   // Anything that changes the price changes this key. A quote is only trusted
   // while its key matches the one on screen.
   const quoteKey = JSON.stringify([
     customer?.id ?? null,
-    items.map((i) => [i.productId, i.quantity]),
+    items.map((i) => [i.productId, i.quantity, i.unitPrice]),
     promoClean.toLowerCase(),
     effectiveManual,
     refresh,
@@ -119,6 +130,9 @@ export default function NewSalePage() {
   let blocker = "";
   if (cart.length === 0) blocker = "Add at least one product.";
   else if (!allQtyValid) blocker = "Fix the quantities marked in red.";
+  else if (!allPricesValid) blocker = "Fix the prices marked in red.";
+  else if (saleDate === "" || saleDate > todayLocal())
+    blocker = "Choose a sale date that is today or earlier.";
   else if (manualCheck.active && !manualCheck.valid)
     blocker = "Fix the manual discount.";
   else if (quoteState.error) blocker = "Fix the problem shown above.";
@@ -155,6 +169,8 @@ export default function NewSalePage() {
           onHand: p.quantity_on_hand,
           imagePath: p.image_path,
           quantity: "1",
+          agreed: "",
+          adjusted: false,
         },
       ];
     });
@@ -176,7 +192,23 @@ export default function NewSalePage() {
     setNotes("");
     setSubmitError("");
     setDone(null);
+    setSaleDate(todayLocal());
   }
+
+  const setPrice = (productId, value) =>
+    setCart((c) =>
+      c.map((l) =>
+        l.productId === productId ? { ...l, agreed: value, adjusted: true } : l,
+      ),
+    );
+  const onPrice = (productId, e) =>
+    handleMoneyChange(e, (v) => setPrice(productId, v));
+  const resetPrice = (productId) =>
+    setCart((c) =>
+      c.map((l) =>
+        l.productId === productId ? { ...l, agreed: "", adjusted: false } : l,
+      ),
+    );
 
   async function save() {
     if (!canSave) return;
@@ -196,6 +228,7 @@ export default function NewSalePage() {
       promoCode: promoClean,
       manual: effectiveManual,
       notes,
+      soldOn: saleDate,
     });
     setBusy(false);
 
@@ -240,6 +273,9 @@ export default function NewSalePage() {
               ? `, and ${formatMoney(credit, symbol)} put on credit`
               : ""}
             .
+            {saleDate !== todayLocal()
+              ? ` Dated ${formatDate(done.sold_at)}.`
+              : ""}
           </p>
           <div className="kit-row" style={{ justifyContent: "center" }}>
             <Link className="btn btn--primary" to={`/sales/${done.sale_id}`}>
@@ -292,7 +328,10 @@ export default function NewSalePage() {
               quoteLines={quoteLines}
               imageUrls={imageUrls}
               symbol={symbol}
+              canAdjust={canAdjust}
               onQty={setQty}
+              onPrice={onPrice}
+              onResetPrice={resetPrice}
               onRemove={removeLine}
             />
           </section>
@@ -401,6 +440,18 @@ export default function NewSalePage() {
               paidCents={paidCents}
               customer={customer}
               promoCode={promo}
+            />
+            <Field
+              label="Sale date"
+              type="date"
+              value={saleDate}
+              max={todayLocal()}
+              onChange={(e) => setSaleDate(e.target.value)}
+              hint={
+                saleDate !== todayLocal()
+                  ? "This sale will be dated this day in your reports. Stock is taken off now."
+                  : "Change this to record a sale from an earlier day."
+              }
             />
             <Field
               as="textarea"

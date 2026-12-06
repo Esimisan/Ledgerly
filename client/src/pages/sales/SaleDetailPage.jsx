@@ -314,6 +314,13 @@ export default function SaleDetailPage() {
             </div>
             <div>
               <dt>Recorded by</dt>
+              {Math.abs(new Date(sale.created_at) - new Date(sale.sold_at)) >
+                12 * 60 * 60 * 1000 && (
+                <div>
+                  <dt>Entered on</dt>
+                  <dd>{formatDateTime(sale.created_at)}</dd>
+                </div>
+              )}
               <dd>{sale.created_by_name || "—"}</dd>
             </div>
             {sale.notes && (

@@ -1,7 +1,8 @@
 import { Trash2 } from "lucide-react";
 import ProductThumb from "../products/ProductThumb";
 import { formatMoney, formatQty } from "../../lib/format";
-import { parseQty, toCents } from "../../lib/saleInput";
+import { formatAmountInput } from "../../lib/amountInput";
+import { parsePrice, parseQty, toCents } from "../../lib/saleInput";
 
 // quoteLines: the server's priced lines, keyed by product id (may be empty while
 // the first quote is loading, then the local price is shown).
@@ -10,7 +11,10 @@ export default function CartTable({
   quoteLines,
   imageUrls,
   symbol,
+  canAdjust,
   onQty,
+  onPrice,
+  onResetPrice,
   onRemove,
 }) {
   if (cart.length === 0)
@@ -40,7 +44,17 @@ export default function CartTable({
           {cart.map((l) => {
             const ql = quoteLines[l.productId];
             const qty = parseQty(l.quantity);
-            const price = ql ? ql.unit_price : l.price;
+            const agreedNum = l.adjusted ? parsePrice(l.agreed) : null;
+            const priceInvalid = l.adjusted && agreedNum === null;
+            const listPrice = ql ? ql.list_price : l.price;
+            const changed =
+              l.adjusted &&
+              agreedNum !== null &&
+              agreedNum !== Number(listPrice);
+            const shownPrice = l.adjusted
+              ? l.agreed
+              : formatAmountInput(String(l.price));
+            const price = ql ? ql.unit_price : (agreedNum ?? l.price);
             const lineTotal = ql
               ? ql.line_total
               : qty === null
@@ -63,7 +77,40 @@ export default function CartTable({
                   </div>
                 </td>
                 <td className="num" data-label="Price">
-                  {formatMoney(price, symbol)}
+                  {canAdjust ? (
+                    <div className="price-cell">
+                      <input
+                        className="input price-input"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        aria-label={`Price of ${l.name}`}
+                        aria-invalid={priceInvalid ? "true" : undefined}
+                        value={shownPrice}
+                        onChange={(e) => onPrice(l.productId, e)}
+                      />
+                      {priceInvalid && (
+                        <span className="field__error">Enter a price.</span>
+                      )}
+                      {changed && (
+                        <span className="product-cell__sub">
+                          List price {formatMoney(listPrice, symbol)} ·{" "}
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => onResetPrice(l.productId)}
+                          >
+                            Reset
+                          </button>
+                        </span>
+                      )}
+                      {ql?.below_cost && (
+                        <span className="line-warn">Below your cost price</span>
+                      )}
+                    </div>
+                  ) : (
+                    formatMoney(price, symbol)
+                  )}
                 </td>
                 <td className="num" data-label="Quantity">
                   <div className="qty-cell">

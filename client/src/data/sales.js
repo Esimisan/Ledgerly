@@ -114,7 +114,7 @@ export async function listSaleItems(businessId, saleId) {
   const { data, error } = await supabase
     .from("sale_items")
     .select(
-      "id, product_id, product_name, product_sku, quantity, unit_price, discount_amount, line_total, returned_quantity",
+      "id, product_id, product_name, product_sku, quantity, list_price, unit_price, discount_amount, line_total, returned_quantity",
     )
     .eq("business_id", businessId)
     .eq("sale_id", saleId)
@@ -188,8 +188,11 @@ export async function searchSellableProducts({
 
 // ---------- the four database functions ----------
 const toItems = (items) =>
-  items.map((i) => ({ product_id: i.productId, quantity: Number(i.quantity) }));
-
+  items.map((i) => ({
+    product_id: i.productId,
+    quantity: Number(i.quantity),
+    ...(i.unitPrice != null ? { unit_price: Number(i.unitPrice) } : {}),
+  }));
 const toPayments = (payments) =>
   payments.map((p) => ({
     method: p.method,
@@ -228,6 +231,7 @@ export function createSale({
   promoCode,
   manual,
   notes,
+  soldOn,
 }) {
   return supabase.rpc("create_sale", {
     p_business_id: businessId,
@@ -237,6 +241,7 @@ export function createSale({
     p_promo_code: (promoCode ?? "").trim() || null,
     ...manualArgs(manual),
     p_notes: (notes ?? "").trim() || null,
+    p_sold_on: soldOn || null,
   });
 }
 

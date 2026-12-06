@@ -11,6 +11,7 @@ import { listSupplierOptions } from "../../data/suppliers";
 import { prepareImage } from "../../lib/images";
 import { formatMoney, formatQty } from "../../lib/format";
 import DeleteProductModal from "../../components/products/DeleteProductModal";
+import { formatAmountInput, handleMoneyChange } from "../../lib/amountInput";
 
 const EMPTY = {
   name: "",
@@ -32,8 +33,9 @@ const toForm = (p) => ({
   barcode: p.barcode ?? "",
   description: p.description ?? "",
   unit: p.unit,
-  cost_price: p.cost_price == null ? "" : String(p.cost_price),
-  selling_price: String(p.selling_price),
+  cost_price:
+    p.cost_price == null ? "" : formatAmountInput(String(p.cost_price)),
+  selling_price: formatAmountInput(String(p.selling_price)),
   min_stock_level: String(p.min_stock_level),
   category_id: p.category_id ?? "",
   supplier_id: p.supplier_id ?? "",
@@ -89,7 +91,7 @@ function ProductForm({ productId }) {
   const canSeeCost = can("finance.view");
   const businessId = business.id;
   const symbol = business.currency_symbol ?? "₦";
-  const { categories } = useCategories();
+  const { categories, waitingForNetwork } = useCategories();
 
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(isEdit);
@@ -141,6 +143,9 @@ function ProductForm({ productId }) {
     Boolean(image) || (!removeImage && Boolean(product?.image_path));
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const setMoney = (key) => (e) =>
+    handleMoneyChange(e, (v) => setForm((f) => ({ ...f, [key]: v })));
 
   // The unit is a word (pcs, kg, box). Anything else is removed as you type, with a short explanation.
   function onUnitChange(e) {
@@ -209,7 +214,8 @@ function ProductForm({ productId }) {
             },
       });
     } catch (err) {
-      setFormError(productError(err));
+      console.error(err); // the technical detail stays here, not on screen
+      setFormError(productError(err, isEdit));
       setBusy(false);
     }
   }
@@ -333,8 +339,9 @@ function ProductForm({ productId }) {
                 <Field
                   label={`Cost price (${symbol})`}
                   inputMode="decimal"
+                  autoComplete="off"
                   value={form.cost_price}
-                  onChange={set("cost_price")}
+                  onChange={setMoney("cost_price")}
                   error={errors.cost_price}
                   hint="What you pay per unit"
                 />
@@ -342,8 +349,9 @@ function ProductForm({ productId }) {
               <Field
                 label={`Selling price (${symbol})`}
                 inputMode="decimal"
+                autoComplete="off"
                 value={form.selling_price}
-                onChange={set("selling_price")}
+                onChange={setMoney("selling_price")}
                 error={errors.selling_price}
                 hint={marginHint}
               />
@@ -425,19 +433,40 @@ function ProductForm({ productId }) {
 
           <section className="card form-section">
             <h2>Organise</h2>
-            <Field
-              as="select"
-              label="Category"
-              value={form.category_id}
-              onChange={set("category_id")}
-            >
-              <option value="">No category</option>
-              {categoryOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Field>
+            {waitingForNetwork ? (
+              <div className="field">
+                <span className="field__label">Category</span>
+                <div className="input-wrap select-loading">
+                  <select
+                    className="input"
+                    disabled
+                    aria-busy="true"
+                    aria-label="Category, loading"
+                  >
+                    <option>Loading categories…</option>
+                  </select>
+                  <span className="spinner" aria-hidden="true" />
+                </div>
+                <p className="field__hint">
+                  No internet connection. Your categories will load as soon as
+                  you are back online.
+                </p>
+              </div>
+            ) : (
+              <Field
+                as="select"
+                label="Category"
+                value={form.category_id}
+                onChange={set("category_id")}
+              >
+                <option value="">No category</option>
+                {categoryOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Field>
+            )}
             <Field
               as="select"
               label="Supplier"

@@ -335,3 +335,18 @@ textarea.input {
 .info-note .link-btn {
   font-weight: 500;
 }
+
+.select-loading {
+  position: relative;
+}
+.select-loading .input {
+  padding-inline-end: 2.75em;
+}
+.select-loading .spinner {
+  position: absolute;
+  inset-inline-end: 1em;
+  inset-block-start: 50%;
+  inline-size: 1.15em;
+  block-size: 1.15em;
+  margin: -0.575em 0 0;
+}

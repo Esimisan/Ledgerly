@@ -66,6 +66,15 @@ export default function SaleSummary({
         )}
       </dl>
 
+      {Number(quote.price_adjustment_total) !== 0 && (
+        <p className="card__sub">
+          Agreed prices are{" "}
+          {formatMoney(Math.abs(Number(quote.price_adjustment_total)), symbol)}{" "}
+          {Number(quote.price_adjustment_total) > 0 ? "below" : "above"} list
+          price. This is not recorded as a discount or as debt.
+        </p>
+      )}
+
       {customer && remainder > 0 && (
         <p className="card__sub">
           {customer.name}&rsquo;s balance after this sale:{" "}

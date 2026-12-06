@@ -126,16 +126,28 @@ export async function saveProduct({
   }
 }
 
-export function productError(err) {
+export function productError(err, isEdit = false) {
+  const msg = err?.message || "";
+  if (
+    /failed to fetch|networkerror|load failed|network request failed/i.test(
+      msg,
+    ) ||
+    (typeof navigator !== "undefined" && navigator.onLine === false)
+  )
+    return isEdit
+      ? "Oops, failed to save. Check your internet connection and try again."
+      : "Oops, failed to add. Check your internet connection and try again.";
   if (err?.code === "23505") {
-    return (err.message || "").includes("sku")
+    return msg.includes("sku")
       ? "Another product already uses this SKU."
       : "A product with these details already exists.";
   }
-  if (err?.code === "42501" || /row-level security/i.test(err?.message || "")) {
+  if (err?.code === "42501" || /row-level security/i.test(msg)) {
     return "You do not have permission to do that.";
   }
-  return err?.message || "Could not save the product. Please try again.";
+  return isEdit
+    ? "Oops, failed to save your changes. Please try again."
+    : "Oops, failed to add the product. Please try again.";
 }
 
 export function getProductUsage(businessId, productId) {

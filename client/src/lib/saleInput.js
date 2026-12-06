@@ -68,3 +68,22 @@ export function parseCost(value) {
 export function lineCents(qty, unitCost) {
   return Math.round((Math.round(qty * 1000) * toCents(unitCost)) / 1000);
 }
+
+// An agreed (haggled) price: zero is allowed, at most 2 decimals. Accepts "1,500,000".
+export function parsePrice(value) {
+  const text = String(value ?? "")
+    .replace(/,/g, "")
+    .trim();
+  if (text === "") return null;
+  const n = Number(text);
+  if (!Number.isFinite(n) || n < 0 || n >= 1_000_000_000_000) return null;
+  return decimalsOk(n, 2) ? n : null;
+}
+
+// Today as "YYYY-MM-DD" in the browser's own timezone (what a date input uses).
+export function todayLocal() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}

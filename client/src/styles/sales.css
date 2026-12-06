@@ -487,3 +487,15 @@ dialog.modal:has(.return-form) {
     justify-content: flex-start;
   }
 }
+
+.price-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25em;
+}
+.price-input {
+  inline-size: 9em;
+  max-inline-size: 100%;
+  text-align: end;
+}
