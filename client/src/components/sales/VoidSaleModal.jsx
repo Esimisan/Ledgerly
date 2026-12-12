@@ -20,6 +20,9 @@ export default function VoidSaleModal({
 
   const paid = Number(sale.amount_paid);
   const onCredit = sale.customer_id ? Number(sale.balance_due) : 0;
+  const isTradeIn = sale.sale_kind === "trade_in";
+  const payout = Number(sale.cash_paid_out ?? 0);
+  const tradeInCount = Number(sale.trade_in_item_count ?? 0);
 
   async function confirm(e) {
     e.preventDefault();
@@ -56,11 +59,29 @@ export default function VoidSaleModal({
           sale stays on record marked as voided. This cannot be undone.
         </p>
 
+        {isTradeIn && (
+          <p className="info-note">
+            This sale included a trade-in. The{" "}
+            {tradeInCount === 1 ? "product" : `${tradeInCount} products`} the
+            customer traded in will be removed from your stock, so give their
+            old {tradeInCount === 1 ? "product" : "products"} back to them. If
+            one of them was already resold or reserved, voiding is blocked until
+            you void that later sale first.
+          </p>
+        )}
+
         {paid > 0 && (
           <p className="alert alert--danger" role="status">
             {formatMoney(paid, symbol)} was taken when this sale was made. Hand
             it back to the customer yourself, because the app does not move
             money.
+          </p>
+        )}
+
+        {payout > 0 && (
+          <p className="alert alert--danger" role="status">
+            {formatMoney(payout, symbol)} was paid out to the customer in cash
+            when this sale was made. Take that cash back from them yourself.
           </p>
         )}
 

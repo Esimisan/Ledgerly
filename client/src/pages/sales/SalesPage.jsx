@@ -8,6 +8,7 @@ import SortHeader from "../../components/reports/SortHeader";
 import ExportButton from "../../components/reports/ExportButton";
 import {
   PaymentBadge,
+  SaleKindBadge,
   SaleStatusBadge,
 } from "../../components/sales/SaleBadges";
 import { useAuth } from "../../context/AuthContext";
@@ -129,8 +130,17 @@ export default function SalesPage() {
         value: (s) => (s.customer_id ? s.customer_name : "Walk-in"),
       },
       { header: "Status", value: (s) => s.status },
+      {
+        header: "Type",
+        value: (s) => (s.sale_kind === "trade_in" ? "Trade-in" : "Sale"),
+      },
       { header: "Products", value: (s) => s.item_count },
       { header: `Total (${symbol})`, value: (s) => csvMoney(s.total) },
+      {
+        header: `Trade-in allowance (${symbol})`,
+        value: (s) =>
+          s.sale_kind === "trade_in" ? csvMoney(s.trade_in_total) : "",
+      },
       { header: `Paid (${symbol})`, value: (s) => csvMoney(s.amount_paid) },
       {
         header: `Still owed (${symbol})`,
@@ -385,6 +395,11 @@ export default function SalesPage() {
                         <td className="num" data-label="Total">
                           <span className="amount-stack">
                             <span>{formatMoney(s.total, symbol)}</span>
+                            {s.sale_kind === "trade_in" && (
+                              <span className="product-cell__sub">
+                                Trade-in {formatMoney(s.trade_in_total, symbol)}
+                              </span>
+                            )}
                             {refunded > 0 && (
                               <span className="product-cell__sub">
                                 Refunded {formatMoney(refunded, symbol)}
@@ -398,6 +413,7 @@ export default function SalesPage() {
                         <td data-label="Status">
                           <span className="badge-row">
                             <SaleStatusBadge status={s.status} />
+                            <SaleKindBadge kind={s.sale_kind} />
                             {s.return_count > 0 && (
                               <span className="badge">
                                 {s.return_count}{" "}

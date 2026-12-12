@@ -64,6 +64,17 @@ export const PERMISSION_GROUPS = [
           "Agree a different price with a customer while selling (haggling).",
       },
       {
+        key: "sales.trade_in",
+        label: "Record trade-ins",
+        description:
+          "Take a customer's product as part payment. Also needs Record sales.",
+      },
+      {
+        key: "trade_ins.edit_valuation",
+        label: "Edit trade-in values",
+        description: "Change the value of a product that was traded in.",
+      },
+      {
         key: "sales.return",
         label: "Take returns",
         description: "Take goods back from a sale and refund them.",

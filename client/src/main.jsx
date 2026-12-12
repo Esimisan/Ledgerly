@@ -17,6 +17,7 @@ import "./styles/customers.css";
 import "./styles/sales.css";
 import "./styles/expenses.css";
 import "./styles/purchases.css";
+import "./styles/trade-ins.css";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

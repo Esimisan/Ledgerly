@@ -1,6 +1,7 @@
 import PageHeader from "../../components/layout/PageHeader";
 import { useAuth } from "../../context/AuthContext";
 import BusinessCard from "./BusinessCard";
+import TradeInsCard from "./TradeInsCard";
 import ProfileCard from "./ProfileCard";
 import PasswordCard from "./PasswordCard";
 import "../../styles/settings.css";
@@ -14,7 +15,10 @@ export default function SettingsPage() {
         subtitle="Your business details, your profile and your password."
       />
       {can("settings.manage") ? (
-        <BusinessCard business={business} onSaved={refreshMemberships} />
+        <>
+          <BusinessCard business={business} onSaved={refreshMemberships} />
+          <TradeInsCard business={business} onSaved={refreshMemberships} />
+        </>
       ) : (
         <section className="card">
           <h2 className="card__title">Business details</h2>

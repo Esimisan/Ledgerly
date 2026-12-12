@@ -5,12 +5,20 @@ import PageHeader from "../../components/layout/PageHeader";
 import Field from "../../components/ui/Field";
 import CartTable from "../../components/sales/CartTable";
 import CustomerPicker from "../../components/sales/CustomerPicker";
+import IncomingItemsEditor from "../../components/sales/IncomingItemsEditor";
 import PaymentsEditor from "../../components/sales/PaymentsEditor";
 import ProductPicker from "../../components/sales/ProductPicker";
 import SaleSummary from "../../components/sales/SaleSummary";
+import SaleTypeSwitch from "../../components/sales/SaleTypeSwitch";
 import { useAuth } from "../../context/AuthContext";
 import { useImageUrls } from "../../hooks/useImageUrls";
-import { createSale, quoteSale, saleError } from "../../data/sales";
+import {
+  createSale,
+  createTradeInSale,
+  quoteSale,
+  saleError,
+} from "../../data/sales";
+import { TRADE_IN_STATUS_LABELS } from "../../data/tradeIns";
 import { formatMoney, formatDate } from "../../lib/format";
 import { handleMoneyChange } from "../../lib/amountInput";
 import {
@@ -22,6 +30,18 @@ import {
   todayLocal,
   toCents,
 } from "../../lib/saleInput";
+import {
+  MAX_INCOMING,
+  MAX_PHOTOS,
+  checkIncoming,
+  deleteUploaded,
+  duplicateIdentifiers,
+  incomingAllowanceCents,
+  newIncoming,
+  revokePhoto,
+  toTradeInPayload,
+  uploadIncomingPhotos,
+} from "../../lib/tradeInInput";
 
 const EMPTY_QUOTE = { key: null, data: null, error: "" };
 
@@ -31,6 +51,12 @@ export default function NewSalePage() {
   const symbol = business.currency_symbol ?? "₦";
   const canManual = can("discounts.manage");
   const canAdjust = can("sales.adjust_price");
+  const tradeInsOn =
+    Boolean(business.trade_ins_enabled) && can("sales.trade_in");
+
+  const [kind, setKind] = useState("standard"); // "standard" | "trade_in"
+  const isTradeIn = tradeInsOn && kind === "trade_in";
+  const [incoming, setIncoming] = useState(() => [newIncoming()]);
 
   const [customer, setCustomer] = useState(null); // null = walk-in
   const [cart, setCart] = useState([]);
@@ -69,7 +95,8 @@ export default function NewSalePage() {
     allPricesValid &&
     !(manualCheck.active && !manualCheck.valid);
   // Anything that changes the price changes this key. A quote is only trusted
-  // while its key matches the one on screen.
+  // while its key matches the one on screen. (The trade-in allowance does not
+  // change the price, so it is not part of the key.)
   const quoteKey = JSON.stringify([
     customer?.id ?? null,
     items.map((i) => [i.productId, i.quantity, i.unitPrice]),
@@ -115,8 +142,50 @@ export default function NewSalePage() {
     (quote?.lines ?? []).map((l) => [l.product_id, l]),
   );
 
+  // ---------- incoming products (trade-in only) ----------
+  const incomingChecks = incoming.map(checkIncoming);
+  const incomingHasErrors = incomingChecks.some(
+    (c) => Object.keys(c.errors).length > 0,
+  );
+  const incomingIncomplete = incomingChecks.some((c) => c.incomplete);
+  const duplicateIds = duplicateIdentifiers(incoming);
+  const allowanceCents = isTradeIn ? incomingAllowanceCents(incoming) : 0;
+
+  const patchIncoming = (key, change) =>
+    setIncoming((rows) =>
+      rows.map((r) =>
+        r.key === key
+          ? { ...r, ...(typeof change === "function" ? change(r) : change) }
+          : r,
+      ),
+    );
+  const addIncoming = () =>
+    setIncoming((rows) =>
+      rows.length < MAX_INCOMING ? [...rows, newIncoming()] : rows,
+    );
+  function removeIncoming(key) {
+    incoming.find((r) => r.key === key)?.photos.forEach(revokePhoto);
+    setIncoming((rows) => {
+      const keep = rows.filter((r) => r.key !== key);
+      return keep.length ? keep : [newIncoming()];
+    });
+  }
+  const addPhotos = (key, added) =>
+    patchIncoming(key, (r) => ({
+      photos: [...r.photos, ...added].slice(0, MAX_PHOTOS),
+    }));
+  const removePhoto = (key, photoKey) =>
+    patchIncoming(key, (r) => ({
+      photos: r.photos.filter((p) => p.key !== photoKey),
+    }));
+
   // ---------- payments ----------
   const totalCents = quote ? toCents(quote.total) : 0;
+  // The cash the customer still has to pay: the whole total, or the total less the allowance.
+  const dueCents = isTradeIn
+    ? Math.max(totalCents - allowanceCents, 0)
+    : totalCents;
+  const payoutCents = isTradeIn ? Math.max(allowanceCents - totalCents, 0) : 0;
   const paidCents = payments.reduce((sum, p) => {
     const a = parseAmount(p.amount);
     return a === null ? sum : sum + toCents(a);
@@ -124,13 +193,22 @@ export default function NewSalePage() {
   const rowsInvalid = payments.some(
     (p) => p.amount.trim() !== "" && parseAmount(p.amount) === null,
   );
-  const remainder = totalCents - paidCents;
+  const remainder = dueCents - paidCents;
 
   // ---------- why Save might be off (the first reason wins) ----------
   let blocker = "";
   if (cart.length === 0) blocker = "Add at least one product.";
   else if (!allQtyValid) blocker = "Fix the quantities marked in red.";
   else if (!allPricesValid) blocker = "Fix the prices marked in red.";
+  else if (isTradeIn && !customer)
+    blocker = "Choose the customer who is trading in.";
+  else if (isTradeIn && incomingHasErrors)
+    blocker = "Fix the incoming products marked in red.";
+  else if (isTradeIn && incomingIncomplete)
+    blocker =
+      "Fill in the name, condition and agreed value of each incoming product.";
+  else if (isTradeIn && duplicateIds.size > 0)
+    blocker = "The same identifier is used on two incoming products.";
   else if (saleDate === "" || saleDate > todayLocal())
     blocker = "Choose a sale date that is today or earlier.";
   else if (manualCheck.active && !manualCheck.valid)
@@ -141,7 +219,10 @@ export default function NewSalePage() {
   else if (quote?.lines?.some((l) => !l.stock_ok))
     blocker = "Lower the quantities that are above stock.";
   else if (rowsInvalid) blocker = "Fix the payment amounts.";
-  else if (remainder < 0) blocker = "Payments are more than the sale total.";
+  else if (remainder < 0)
+    blocker = isTradeIn
+      ? "Payments are more than the balance due."
+      : "Payments are more than the sale total.";
   else if (remainder > 0 && !customer)
     blocker =
       "Walk-in sales must be paid in full. Choose a customer to put the rest on credit.";
@@ -183,6 +264,8 @@ export default function NewSalePage() {
     setCart((c) => c.filter((l) => l.productId !== productId));
 
   function reset() {
+    incoming.forEach((r) => r.photos.forEach(revokePhoto));
+    setIncoming([newIncoming()]);
     setCustomer(null);
     setCart([]);
     setPromo("");
@@ -214,7 +297,8 @@ export default function NewSalePage() {
     if (!canSave) return;
     setSubmitError("");
     setBusy(true);
-    const { data, error } = await createSale({
+
+    const common = {
       businessId,
       customerId: customer?.id,
       items,
@@ -229,18 +313,49 @@ export default function NewSalePage() {
       manual: effectiveManual,
       notes,
       soldOn: saleDate,
-    });
+    };
+
+    // Trade-in: photos go to Storage first, because the database function takes their paths.
+    let uploaded = [];
+    let tradeIns = null;
+    if (isTradeIn) {
+      try {
+        const up = await uploadIncomingPhotos(businessId, incoming);
+        uploaded = up.uploaded;
+        tradeIns = toTradeInPayload(incoming, up.pathsByKey);
+      } catch (err) {
+        setBusy(false);
+        const m = saleError(err);
+        setSubmitError(
+          m.startsWith("Could not reach")
+            ? m
+            : `A photo could not be uploaded: ${m}`,
+        );
+        return;
+      }
+    }
+
+    const { data, error } = isTradeIn
+      ? await createTradeInSale({ ...common, tradeIns })
+      : await createSale(common);
     setBusy(false);
 
     if (error) {
       let message = saleError(error);
-      if (message.startsWith("Could not reach"))
+      if (message.startsWith("Could not reach")) {
+        // The save may have worked even though the answer was lost, so the photos stay.
         message +=
           " If you are unsure, check the Sales list before trying again, in case the sale was saved.";
+      } else if (uploaded.length > 0) {
+        await deleteUploaded(uploaded); // nothing was saved, so the uploads are not needed
+      }
       setSubmitError(message);
       setRefresh((n) => n + 1); // re-quote, so changed stock shows up as a warning
       return;
     }
+
+    incoming.forEach((r) => r.photos.forEach(revokePhoto));
+    setIncoming([newIncoming()]);
     setDone(data);
   }
 
@@ -254,21 +369,33 @@ export default function NewSalePage() {
   if (done) {
     const credit = Number(done.amount_on_credit);
     const discount = Number(done.discount_total);
+    const wasTradeIn = Array.isArray(done.trade_in_items);
+    const payout = Number(done.cash_paid_out ?? 0);
     return (
       <>
-        <PageHeader title="New sale" subtitle="Sale recorded" />
+        <PageHeader
+          title={wasTradeIn ? "New trade-in" : "New sale"}
+          subtitle={wasTradeIn ? "Trade-in recorded" : "Sale recorded"}
+        />
         {back}
         <section className="card sale-done" role="status">
           <span className="sale-done__icon">
             <Check size={24} aria-hidden="true" />
           </span>
-          <h2 className="card__title">Sale {done.sale_label} recorded</h2>
+          <h2 className="card__title">
+            {wasTradeIn ? "Trade-in" : "Sale"} {done.sale_label} recorded
+          </h2>
           <p className="card__sub">
-            Total {formatMoney(done.total, symbol)}
+            {wasTradeIn ? "Sale value" : "Total"}{" "}
+            {formatMoney(done.total, symbol)}
             {discount > 0
               ? ` after ${formatMoney(discount, symbol)} discount`
               : ""}
-            . Paid {formatMoney(done.amount_paid, symbol)}
+            .
+            {wasTradeIn
+              ? ` Trade-in allowance ${formatMoney(done.trade_in_total, symbol)}.`
+              : ""}{" "}
+            Paid {formatMoney(done.amount_paid, symbol)}
             {credit > 0
               ? `, and ${formatMoney(credit, symbol)} put on credit`
               : ""}
@@ -277,6 +404,24 @@ export default function NewSalePage() {
               ? ` Dated ${formatDate(done.sold_at)}.`
               : ""}
           </p>
+          {payout > 0 && (
+            <p className="info-note">
+              Hand {formatMoney(payout, symbol)} in cash to the customer
+              yourself. The app records it but does not move the money.
+            </p>
+          )}
+          {wasTradeIn && done.trade_in_items.length > 0 && (
+            <p className="card__sub">
+              Added to your stock:{" "}
+              {done.trade_in_items
+                .map(
+                  (t) =>
+                    `${t.name} (${TRADE_IN_STATUS_LABELS[t.status] ?? t.status})`,
+                )
+                .join(", ")}
+              .
+            </p>
+          )}
           <div className="kit-row" style={{ justifyContent: "center" }}>
             <Link className="btn btn--primary" to={`/sales/${done.sale_id}`}>
               View sale and receipt
@@ -286,7 +431,7 @@ export default function NewSalePage() {
               className="btn btn--secondary"
               onClick={reset}
             >
-              Record another sale
+              {wasTradeIn ? "Record another" : "Record another sale"}
             </button>
           </div>
         </section>
@@ -296,13 +441,29 @@ export default function NewSalePage() {
 
   // ---------- the till ----------
   const customerPct = customer ? Number(customer.discount_percent) : 0;
+  const paymentHint = (() => {
+    if (!isTradeIn)
+      return customer
+        ? `Anything not paid now is added to ${customer.name}'s balance.`
+        : "Walk-in sale: the full amount must be paid now.";
+    if (payoutCents > 0)
+      return "The allowance is more than the price, so the customer pays nothing now. You pay the difference out to them.";
+    return `Only the cash the customer pays now goes here. The allowance is not a payment.${customer ? ` Anything not paid is added to ${customer.name}'s balance.` : ""}`;
+  })();
+
   return (
     <>
       <PageHeader
-        title="New sale"
-        subtitle="Pick products, add a customer if you know them, and take payment"
+        title={isTradeIn ? "New trade-in" : "New sale"}
+        subtitle={
+          isTradeIn
+            ? "Sell a product and take the customer's old one as part payment"
+            : "Pick products, add a customer if you know them, and take payment"
+        }
       />
       {back}
+
+      {tradeInsOn && <SaleTypeSwitch value={kind} onChange={setKind} />}
 
       <div className="till">
         <div className="till__main">
@@ -313,11 +474,14 @@ export default function NewSalePage() {
               symbol={symbol}
               customer={customer}
               onChange={setCustomer}
+              required={isTradeIn}
             />
           </section>
 
           <section className="card stack">
-            <h2 className="card__title">Products</h2>
+            <h2 className="card__title">
+              {isTradeIn ? "Product being sold" : "Products"}
+            </h2>
             <ProductPicker
               businessId={businessId}
               symbol={symbol}
@@ -335,6 +499,19 @@ export default function NewSalePage() {
               onRemove={removeLine}
             />
           </section>
+
+          {isTradeIn && (
+            <IncomingItemsEditor
+              rows={incoming}
+              symbol={symbol}
+              disabled={busy}
+              onPatch={patchIncoming}
+              onAdd={addIncoming}
+              onRemove={removeIncoming}
+              onAddPhotos={addPhotos}
+              onRemovePhoto={removePhoto}
+            />
+          )}
         </div>
 
         <aside className="till__side" aria-label="Discount, payment and total">
@@ -413,17 +590,15 @@ export default function NewSalePage() {
 
           <section className="card stack">
             <h2 className="card__title">Payment</h2>
-            <p className="card__sub">
-              {customer
-                ? `Anything not paid now is added to ${customer.name}'s balance.`
-                : "Walk-in sale: the full amount must be paid now."}
-            </p>
-            <PaymentsEditor
-              payments={payments}
-              onChange={setPayments}
-              totalCents={settled ? totalCents : 0}
-              symbol={symbol}
-            />
+            <p className="card__sub">{paymentHint}</p>
+            {!(isTradeIn && payoutCents > 0 && paidCents === 0) && (
+              <PaymentsEditor
+                payments={payments}
+                onChange={setPayments}
+                totalCents={settled ? dueCents : 0}
+                symbol={symbol}
+              />
+            )}
           </section>
 
           <section className="card stack">
@@ -440,6 +615,7 @@ export default function NewSalePage() {
               paidCents={paidCents}
               customer={customer}
               promoCode={promo}
+              tradeIn={isTradeIn ? { allowanceCents } : null}
             />
             <Field
               label="Sale date"
@@ -480,8 +656,10 @@ export default function NewSalePage() {
               {busy
                 ? "Saving…"
                 : quote && settled
-                  ? `Record sale · ${formatMoney(quote.total, symbol)}`
-                  : "Record sale"}
+                  ? `${isTradeIn ? "Record trade-in" : "Record sale"} · ${formatMoney(quote.total, symbol)}`
+                  : isTradeIn
+                    ? "Record trade-in"
+                    : "Record sale"}
             </button>
           </section>
         </aside>

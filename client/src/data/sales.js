@@ -37,7 +37,7 @@ export const SALE_SORTS = {
 
 // Lighter column set for the list; the detail page reads everything.
 const SALE_LIST_COLUMNS =
-  "id, sale_number, sale_label, customer_id, customer_name, status, sold_at, total, amount_paid, amount_outstanding, payment_method, item_count, return_count, refunded_total";
+  "id, sale_number, sale_label, customer_id, customer_name, status, sold_at, total, amount_paid, amount_outstanding, payment_method, item_count, return_count, refunded_total, sale_kind, trade_in_total, trade_in_applied, cash_paid_out";
 
 // Same guard as the customers list: these characters break PostgREST's or(...).
 const cleanTerm = (s) => s.replace(/[%_,()\\*]/g, " ").trim();
@@ -237,6 +237,31 @@ export function createSale({
     p_business_id: businessId,
     p_customer_id: customerId || null,
     p_items: toItems(items),
+    p_payments: toPayments(payments),
+    p_promo_code: (promoCode ?? "").trim() || null,
+    ...manualArgs(manual),
+    p_notes: (notes ?? "").trim() || null,
+    p_sold_on: soldOn || null,
+  });
+}
+
+// tradeIns comes from toTradeInPayload() in lib/tradeInInput.js.
+export function createTradeInSale({
+  businessId,
+  customerId,
+  items,
+  tradeIns,
+  payments,
+  promoCode,
+  manual,
+  notes,
+  soldOn,
+}) {
+  return supabase.rpc("create_trade_in_sale", {
+    p_business_id: businessId,
+    p_customer_id: customerId || null,
+    p_items: toItems(items),
+    p_trade_ins: tradeIns,
     p_payments: toPayments(payments),
     p_promo_code: (promoCode ?? "").trim() || null,
     ...manualArgs(manual),

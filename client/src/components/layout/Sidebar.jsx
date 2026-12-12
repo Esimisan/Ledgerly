@@ -3,14 +3,16 @@ import { BookOpen, ChevronDown, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useShell } from "../../context/ShellContext";
 import { MAIN_NAV, SETTINGS_NAV } from "../../config/nav";
+import { featureOn } from "../../config/features";
 import BusinessSwitcher from "./BusinessSwitcher";
 import LogoMark from "../marketing/LogoMark";
 
 function NavItem({ item }) {
-  const { can } = useAuth();
+  const { can, business } = useAuth();
   const { pathname } = useLocation();
   const children = (item.children ?? []).filter(
-    (c) => !c.permission || can(c.permission),
+    (c) =>
+      (!c.permission || can(c.permission)) && featureOn(c.feature, business),
   );
   const expanded = children.length > 0 && pathname.startsWith(item.to);
   // True while one of the child pages is the open page.
@@ -49,9 +51,12 @@ function NavItem({ item }) {
 }
 
 export default function Sidebar() {
-  const { can } = useAuth();
+  const { can, business } = useAuth();
   const { sidebarOpen, closeSidebar } = useShell();
-  const visible = MAIN_NAV.filter((i) => !i.permission || can(i.permission));
+  const visible = MAIN_NAV.filter(
+    (i) =>
+      (!i.permission || can(i.permission)) && featureOn(i.feature, business),
+  );
 
   return (
     <>

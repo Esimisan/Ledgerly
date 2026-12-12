@@ -26,6 +26,7 @@ export default function ReturnModal({
   businessId,
   sale,
   items,
+  returns = [],
   symbol,
   onDone,
 }) {
@@ -76,8 +77,28 @@ export default function ReturnModal({
   // Debt still owed on this sale is cancelled first; the rest is paid out.
   const owedCents = hasCustomer ? toCents(sale.amount_outstanding) : 0;
   const offsetCents = Math.min(refundCents, owedCents);
-  const paidOutCents = refundCents - offsetCents;
 
+  // Trade-in sale: the cash paid back is capped at the cash the customer actually paid,
+  // less cash already paid back by earlier returns. The rest is the allowance, which the
+  // business keeps (it keeps the traded-in product). Mirrors create_return.
+  const isTradeIn = sale.sale_kind === "trade_in";
+  const cashBackCapCents = isTradeIn
+    ? Math.max(
+        toCents(sale.amount_paid) -
+          returns.reduce(
+            (sum, r) =>
+              sum +
+              toCents(r.refund_total) -
+              toCents(r.debt_offset) -
+              toCents(r.allowance_retained),
+            0,
+          ),
+        0,
+      )
+    : Infinity;
+  const afterOffsetCents = refundCents - offsetCents;
+  const retainedCents = Math.max(afterOffsetCents - cashBackCapCents, 0);
+  const paidOutCents = afterOffsetCents - retainedCents;
   async function submit(e) {
     e.preventDefault();
     setError("");
@@ -119,6 +140,14 @@ export default function ReturnModal({
           marked resellable go back into stock; damaged items are refunded but
           not restocked.
         </p>
+
+        {isTradeIn && (
+          <p className="info-note">
+            This sale included a trade-in. You only pay back cash up to what the
+            customer actually paid. The value of their traded-in product is not
+            refunded in cash, because you keep that product.
+          </p>
+        )}
 
         <ul className="return-lines">
           {lines.map((l) => (
@@ -172,7 +201,7 @@ export default function ReturnModal({
         {refundCents > 0 && !hasErrors && (
           <dl className="summary">
             <div className="summary__row summary__row--total">
-              <dt>Refund</dt>
+              <dt>{isTradeIn ? "Value of returned goods" : "Refund"}</dt>
               <dd>{formatMoney(refundCents / 100, symbol)}</dd>
             </div>
             {offsetCents > 0 && (
@@ -185,6 +214,12 @@ export default function ReturnModal({
               <div className="summary__row">
                 <dt>To pay back to the customer</dt>
                 <dd>{formatMoney(paidOutCents / 100, symbol)}</dd>
+              </div>
+            )}
+            {retainedCents > 0 && (
+              <div className="summary__row">
+                <dt>Not paid back: trade-in allowance you keep</dt>
+                <dd>{formatMoney(retainedCents / 100, symbol)}</dd>
               </div>
             )}
           </dl>
@@ -237,7 +272,11 @@ export default function ReturnModal({
             {busy
               ? "Processing…"
               : refundCents > 0 && !hasErrors
-                ? `Return and refund ${formatMoney(refundCents / 100, symbol)}`
+                ? isTradeIn
+                  ? paidOutCents > 0
+                    ? `Return and pay back ${formatMoney(paidOutCents / 100, symbol)}`
+                    : "Process return"
+                  : `Return and refund ${formatMoney(refundCents / 100, symbol)}`
                 : "Process return"}
           </button>
         </div>

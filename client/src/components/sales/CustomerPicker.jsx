@@ -16,6 +16,7 @@ export default function CustomerPicker({
   symbol,
   customer,
   onChange,
+  required = false,
 }) {
   const [term, setTerm] = useState("");
   const debounced = useDebounced(term, 250);
@@ -55,8 +56,9 @@ export default function CustomerPicker({
   return (
     <div className="stack">
       <p className="card__sub">
-        Walk-in customer. Add a saved customer to apply their discount or to
-        sell on credit.
+        {required
+          ? "Choose the customer who is trading in. Add them on the Customers page first if they are new."
+          : "Walk-in customer. Add a saved customer to apply their discount or to sell on credit."}
       </p>
       <div className="toolbar__search">
         <Search size={16} aria-hidden="true" />

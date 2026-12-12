@@ -16,6 +16,7 @@ function discountLabel(quote, promoCode) {
 }
 
 // settled = the quote on screen matches the cart (otherwise the numbers are dimmed).
+// tradeIn = { allowanceCents } for a trade-in sale, otherwise null.
 export default function SaleSummary({
   quote,
   settled,
@@ -23,13 +24,18 @@ export default function SaleSummary({
   paidCents,
   customer,
   promoCode,
+  tradeIn = null,
 }) {
   if (!quote)
     return <p className="card__sub">Add products to see the total.</p>;
 
   const total = toCents(quote.total);
   const discount = Number(quote.discount_total);
-  const remainder = total - paidCents;
+  const allowance = tradeIn ? tradeIn.allowanceCents : 0;
+  // What the customer still has to pay after the allowance, or what we pay out.
+  const due = tradeIn ? Math.max(total - allowance, 0) : total;
+  const payout = tradeIn ? Math.max(allowance - total, 0) : 0;
+  const remainder = due - paidCents;
 
   return (
     <>
@@ -45,9 +51,28 @@ export default function SaleSummary({
           </div>
         )}
         <div className="summary__row summary__row--total">
-          <dt>Total</dt>
+          <dt>{tradeIn ? "Sale value" : "Total"}</dt>
           <dd>{formatMoney(quote.total, symbol)}</dd>
         </div>
+        {tradeIn && (
+          <>
+            <div className="summary__row">
+              <dt>Less: trade-in allowance</dt>
+              <dd>−{formatMoney(allowance / 100, symbol)}</dd>
+            </div>
+            {payout > 0 ? (
+              <div className="summary__row summary__row--payout">
+                <dt>Cash paid out to customer</dt>
+                <dd>{formatMoney(payout / 100, symbol)}</dd>
+              </div>
+            ) : (
+              <div className="summary__row summary__row--total">
+                <dt>Balance due from customer</dt>
+                <dd>{formatMoney(due / 100, symbol)}</dd>
+              </div>
+            )}
+          </>
+        )}
         <div className="summary__row">
           <dt>Paid now</dt>
           <dd>{formatMoney(paidCents / 100, symbol)}</dd>
@@ -65,6 +90,13 @@ export default function SaleSummary({
           </div>
         )}
       </dl>
+
+      {tradeIn && (
+        <p className="card__sub">
+          The allowance is payment in kind. It is not a discount, and the sale
+          value above is what counts as your revenue.
+        </p>
+      )}
 
       {Number(quote.price_adjustment_total) !== 0 && (
         <p className="card__sub">

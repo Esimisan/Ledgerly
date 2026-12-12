@@ -103,6 +103,17 @@ export async function saveProfile({
   }
 }
 
+// The flag is not in the column grants, so it can only be changed through this function.
+export async function setTradeInsEnabled({ businessId, enabled }) {
+  const { error } = await supabase.rpc("set_trade_ins_enabled", {
+    p_business_id: businessId,
+    p_enabled: enabled,
+  });
+  return {
+    error: error ? readable(error, "Could not change this setting.") : "",
+  };
+}
+
 // Checks the current password first, then sets the new one.
 export async function changePassword({ email, current, next }) {
   const { error: signInError } = await supabase.auth.signInWithPassword({

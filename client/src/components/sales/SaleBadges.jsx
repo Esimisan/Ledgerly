@@ -1,10 +1,29 @@
 import { formatMoney } from "../../lib/format";
+import {
+  TRADE_IN_STATUS_LABELS,
+  TRADE_IN_STATUS_TONES,
+} from "../../data/tradeIns";
 
 export function SaleStatusBadge({ status }) {
   return status === "voided" ? (
     <span className="badge badge--danger">Voided</span>
   ) : (
     <span className="badge badge--success">Completed</span>
+  );
+}
+
+// Shown only for trade-in sales.
+export function SaleKindBadge({ kind }) {
+  return kind === "trade_in" ? <span className="badge">Trade-in</span> : null;
+}
+
+// Status of one traded-in product.
+export function TradeInStatusBadge({ status }) {
+  const tone = TRADE_IN_STATUS_TONES[status] ?? "";
+  return (
+    <span className={`badge${tone ? ` badge--${tone}` : ""}`}>
+      {TRADE_IN_STATUS_LABELS[status] ?? status}
+    </span>
   );
 }
 

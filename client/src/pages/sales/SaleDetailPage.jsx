@@ -1,12 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Banknote, Printer, Undo2, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  Banknote,
+  Printer,
+  Repeat,
+  Undo2,
+  Wallet,
+} from "lucide-react";
 import PageHeader from "../../components/layout/PageHeader";
 import Receipt from "../../components/sales/Receipt";
 import ReturnModal from "../../components/sales/ReturnModal";
+import TradeInItemsCard from "../../components/sales/TradeInItemsCard";
 import VoidSaleModal from "../../components/sales/VoidSaleModal";
 import {
   PaymentBadge,
+  SaleKindBadge,
   SaleStatusBadge,
 } from "../../components/sales/SaleBadges";
 import { useAuth } from "../../context/AuthContext";
@@ -17,6 +26,7 @@ import {
   listSalePayments,
   listSaleReturns,
 } from "../../data/sales";
+import { listSaleTradeIns } from "../../data/tradeIns";
 import {
   formatDateTime,
   formatMoney,
@@ -48,6 +58,7 @@ export default function SaleDetailPage() {
     payments: [],
     returns: [],
     returnItems: [],
+    tradeIns: [],
     error: "",
   });
 
@@ -66,10 +77,13 @@ export default function SaleDetailPage() {
         }));
         return;
       }
-      const [items, payments, returns] = await Promise.all([
+      const [items, payments, returns, tradeIns] = await Promise.all([
         listSaleItems(businessId, saleId),
         listSalePayments(businessId, saleId),
         listSaleReturns(businessId, saleId),
+        sale.sale_kind === "trade_in"
+          ? listSaleTradeIns(businessId, saleId)
+          : Promise.resolve({ rows: [], error: "" }),
       ]);
       const returnItems = await listReturnItems(
         businessId,
@@ -83,8 +97,13 @@ export default function SaleDetailPage() {
         payments: payments.rows,
         returns: returns.rows,
         returnItems: returnItems.rows,
+        tradeIns: tradeIns.rows,
         error:
-          items.error || payments.error || returns.error || returnItems.error,
+          items.error ||
+          payments.error ||
+          returns.error ||
+          returnItems.error ||
+          tradeIns.error,
       });
     })();
     return () => {
@@ -103,10 +122,11 @@ export default function SaleDetailPage() {
         payments: [],
         returns: [],
         returnItems: [],
+        tradeIns: [],
         error: "",
       };
 
-  const { sale, items, payments, returns, returnItems } = state;
+  const { sale, items, payments, returns, returnItems, tradeIns } = state;
   const back = (
     <Link className="back-link no-print" to="/sales">
       <ArrowLeft size={16} aria-hidden="true" /> All sales
@@ -159,6 +179,8 @@ export default function SaleDetailPage() {
   }
 
   const completed = sale.status === "completed";
+  const isTradeIn = sale.sale_kind === "trade_in";
+  const cashPaidOut = Number(sale.cash_paid_out ?? 0);
   const canReturn =
     can("sales.return") &&
     completed &&
@@ -193,6 +215,17 @@ export default function SaleDetailPage() {
       parts.push(
         `Hand back ${formatMoney(result.amount_paid, symbol)} that was taken at the till.`,
       );
+    if (Number(result.cash_paid_out) > 0)
+      parts.push(
+        `Take back the ${formatMoney(result.cash_paid_out, symbol)} cash that was paid out to the customer.`,
+      );
+    const reversed = Array.isArray(result.trade_in_items_reversed)
+      ? result.trade_in_items_reversed.length
+      : Number(result.trade_in_items_reversed ?? 0);
+    if (reversed > 0)
+      parts.push(
+        `${reversed} traded-in ${reversed === 1 ? "product was" : "products were"} removed from stock. Give the customer their old ${reversed === 1 ? "product" : "products"} back.`,
+      );
     if (result.skipped_products?.length)
       parts.push(
         `Not put back in stock because the product is inactive or deleted: ${result.skipped_products.join(", ")}.`,
@@ -204,7 +237,7 @@ export default function SaleDetailPage() {
 
   function afterReturn(result) {
     const parts = [
-      `Return ${result.return_label} recorded. Refund ${formatMoney(result.refund_total, symbol)}.`,
+      `Return ${result.return_label} recorded. ${isTradeIn ? "Value of the returned goods" : "Refund"} ${formatMoney(result.refund_total, symbol)}.`,
     ];
     if (Number(result.debt_offset) > 0)
       parts.push(
@@ -215,6 +248,10 @@ export default function SaleDetailPage() {
         result.refund_method === "store_credit"
           ? `${formatMoney(result.refund_paid, symbol)} added as store credit.`
           : `Pay ${formatMoney(result.refund_paid, symbol)} back by ${humanize(result.refund_method).toLowerCase()}.`,
+      );
+    if (Number(result.allowance_retained) > 0)
+      parts.push(
+        `${formatMoney(result.allowance_retained, symbol)} is the trade-in allowance. It is not paid back in cash, because you keep the traded-in product.`,
       );
     if (result.not_restocked?.length)
       parts.push(
@@ -256,6 +293,7 @@ export default function SaleDetailPage() {
             <div className="profile-head__name">
               <h2>{sale.sale_label}</h2>
               <SaleStatusBadge status={sale.status} />
+              <SaleKindBadge kind={sale.sale_kind} />
               <PaymentBadge sale={sale} symbol={symbol} />
             </div>
             <div className="row-actions">
@@ -314,15 +352,15 @@ export default function SaleDetailPage() {
             </div>
             <div>
               <dt>Recorded by</dt>
-              {Math.abs(new Date(sale.created_at) - new Date(sale.sold_at)) >
-                12 * 60 * 60 * 1000 && (
-                <div>
-                  <dt>Entered on</dt>
-                  <dd>{formatDateTime(sale.created_at)}</dd>
-                </div>
-              )}
               <dd>{sale.created_by_name || "—"}</dd>
             </div>
+            {Math.abs(new Date(sale.created_at) - new Date(sale.sold_at)) >
+              12 * 60 * 60 * 1000 && (
+              <div>
+                <dt>Entered on</dt>
+                <dd>{formatDateTime(sale.created_at)}</dd>
+              </div>
+            )}
             {sale.notes && (
               <div className="profile-details__wide">
                 <dt>Note</dt>
@@ -350,7 +388,7 @@ export default function SaleDetailPage() {
         <div className="grid-kpi no-print">
           <div className="card">
             <div className="kpi__top">
-              <span>Total</span>
+              <span>{isTradeIn ? "Sale value" : "Total"}</span>
               <span className="kpi__icon">
                 <Banknote size={16} aria-hidden="true" />
               </span>
@@ -362,6 +400,24 @@ export default function SaleDetailPage() {
                 : "No discount"}
             </div>
           </div>
+          {isTradeIn && (
+            <div className="card">
+              <div className="kpi__top">
+                <span>Trade-in allowance</span>
+                <span className="kpi__icon">
+                  <Repeat size={16} aria-hidden="true" />
+                </span>
+              </div>
+              <div className="kpi__value">
+                {formatMoney(sale.trade_in_total, symbol)}
+              </div>
+              <div className="kpi__trend">
+                {cashPaidOut > 0
+                  ? `${formatMoney(cashPaidOut, symbol)} of it was paid out in cash`
+                  : "Payment in kind, not a discount"}
+              </div>
+            </div>
+          )}
           <div className="card">
             <div className="kpi__top">
               <span>Paid at the till</span>
@@ -419,14 +475,19 @@ export default function SaleDetailPage() {
             items={items}
             payments={payments}
             symbol={symbol}
+            tradeIns={tradeIns}
           />
         </section>
+
+        {isTradeIn && <TradeInItemsCard items={tradeIns} symbol={symbol} />}
 
         <section className="card no-print">
           <h2 className="card__title">Payments taken at the till</h2>
           <p className="card__sub">
             Money received when the sale was made. Anything not listed here was
-            put on the customer&rsquo;s account.
+            {isTradeIn
+              ? " covered by the trade-in allowance or put on the customer\u2019s account."
+              : " put on the customer\u2019s account."}
           </p>
           {payments.length === 0 ? (
             <div className="empty">
@@ -484,12 +545,14 @@ export default function SaleDetailPage() {
                     </span>
                   </div>
                   <p>
-                    Refund{" "}
+                    {isTradeIn ? "Value of returned goods" : "Refund"}{" "}
                     <strong>{formatMoney(r.refund_total, symbol)}</strong>
                     {Number(r.debt_offset) > 0 &&
                       `, of which ${formatMoney(r.debt_offset, symbol)} cancelled what was still owed`}
                     {Number(r.refund_paid) > 0 &&
                       `, and ${formatMoney(r.refund_paid, symbol)} was paid back by ${humanize(r.refund_method).toLowerCase()}`}
+                    {Number(r.allowance_retained) > 0 &&
+                      `, and ${formatMoney(r.allowance_retained, symbol)} is the trade-in allowance kept by the business`}
                     .
                   </p>
                   {r.reason && <p className="card__sub">Reason: {r.reason}</p>}
@@ -533,6 +596,7 @@ export default function SaleDetailPage() {
           businessId={businessId}
           sale={sale}
           items={items}
+          returns={returns}
           symbol={symbol}
           onDone={afterReturn}
         />
