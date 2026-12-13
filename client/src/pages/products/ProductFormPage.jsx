@@ -8,6 +8,7 @@ import { useCategories } from "../../hooks/useCategories";
 import { useImageUrls } from "../../hooks/useImageUrls";
 import { getProduct, productError, saveProduct } from "../../data/products";
 import { listSupplierOptions } from "../../data/suppliers";
+import { LIVE_STATUSES, getProductTradeIn } from "../../data/tradeIns";
 import { prepareImage } from "../../lib/images";
 import { formatMoney, formatQty } from "../../lib/format";
 import DeleteProductModal from "../../components/products/DeleteProductModal";
@@ -105,7 +106,7 @@ function ProductForm({ productId }) {
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-
+  const [tradeIn, setTradeIn] = useState(null);
   // Active suppliers, plus this product's current supplier even if it was deactivated.
   const currentSupplierId = product?.supplier_id ?? null;
   useEffect(() => {
@@ -129,6 +130,17 @@ function ProductForm({ productId }) {
         setForm(toForm(data));
       }
       setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, businessId, productId]);
+
+  useEffect(() => {
+    if (!isEdit) return;
+    let cancelled = false;
+    getProductTradeIn(businessId, productId).then(({ data }) => {
+      if (!cancelled) setTradeIn(data ?? null);
     });
     return () => {
       cancelled = true;
@@ -220,6 +232,7 @@ function ProductForm({ productId }) {
     }
   }
 
+  const managed = Boolean(tradeIn && LIVE_STATUSES.includes(tradeIn.status));
   const cost = toNumber(form.cost_price);
   const price = toNumber(form.selling_price);
   let marginHint;
@@ -301,6 +314,19 @@ function ProductForm({ productId }) {
         <div className="stack">
           <section className="card form-section">
             <h2>Basic details</h2>
+            {managed && (
+              <div className="info-note">
+                <p>
+                  This product came from a trade-in. Whether it is on sale and
+                  what it cost follow its trade-in record, so Active and the
+                  cost are locked here. Manage it under{" "}
+                  <Link className="link-btn" to="/inventory/trade-ins">
+                    Inventory › Trade-ins
+                  </Link>
+                  . Name, price and category stay editable.
+                </p>
+              </div>
+            )}
             <Field
               label="Product name"
               required
@@ -343,7 +369,12 @@ function ProductForm({ productId }) {
                   value={form.cost_price}
                   onChange={setMoney("cost_price")}
                   error={errors.cost_price}
-                  hint="What you pay per unit"
+                  hint={
+                    managed
+                      ? "Set by the trade-in valuation"
+                      : "What you pay per unit"
+                  }
+                  disabled={managed}
                 />
               )}
               <Field
@@ -487,6 +518,7 @@ function ProductForm({ productId }) {
                 <input
                   type="checkbox"
                   checked={form.is_active}
+                  disabled={managed}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, is_active: e.target.checked }))
                   }

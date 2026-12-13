@@ -23,6 +23,7 @@ import ReportsPage from "./pages/analytics/ReportsPage";
 import { NotFound } from "./pages/Status";
 import SuppliersPage from "./pages/suppliers/SuppliersPage";
 import InventoryPage from "./pages/inventory/InventoryPage";
+import TradeInsPage from "./pages/inventory/TradeInsPage";
 import CustomersPage from "./pages/customers/CustomersPage";
 import CustomerProfilePage from "./pages/customers/CustomerProfilePage";
 import DiscountsPage from "./pages/discounts/DiscountsPage";
@@ -87,6 +88,11 @@ export default function App() {
               </Route>
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="inventory/suppliers" element={<SuppliersPage />} />
+              <Route
+                element={<RequirePermission permission="sales.trade_in" />}
+              >
+                <Route path="inventory/trade-ins" element={<TradeInsPage />} />
+              </Route>
               <Route
                 element={<RequirePermission permission="purchases.manage" />}
               >

@@ -1,6 +1,14 @@
+import { useState } from "react";
 import Field from "../ui/Field";
+import { useAuth } from "../../context/AuthContext";
 import IncomingPhotos from "./IncomingPhotos";
-import { INCOMING_STATUSES, TRADE_IN_CONDITIONS } from "../../data/tradeIns";
+import {
+  INCOMING_STATUSES,
+  LIVE_STATUSES,
+  TRADE_IN_CONDITIONS,
+  TRADE_IN_STATUS_LABELS,
+  tradeInIdentifierHistory,
+} from "../../data/tradeIns";
 import { handleMoneyChange } from "../../lib/amountInput";
 import { formatMoney } from "../../lib/format";
 import {
@@ -28,6 +36,25 @@ export default function IncomingItemForm({
   const { errors } = checkIncoming(row);
   const allowance = rowAllowanceCents(row);
   const patch = (change) => onPatch(row.key, change);
+
+  // Non-blocking "seen this identifier before?" check when the field loses focus.
+  const { business } = useAuth();
+  const [seen, setSeen] = useState([]);
+  async function checkIdentifier() {
+    const text = row.identifier.trim();
+    if (text.length < 3) return;
+    const { rows } = await tradeInIdentifierHistory(business.id, text);
+    setSeen(rows);
+  }
+  const inStock = seen.find((s) => LIVE_STATUSES.includes(s.status));
+  const earlier = seen.find((s) => !LIVE_STATUSES.includes(s.status));
+  const stockNote = inStock
+    ? `Already in your stock: ${inStock.name} (${inStock.sale_label}). It cannot be added again until that one is sold or removed.`
+    : "";
+  const seenNote =
+    !inStock && earlier
+      ? `Seen before: ${earlier.name} on ${earlier.sale_label} (${TRADE_IN_STATUS_LABELS[earlier.status] ?? earlier.status}). You can still continue.`
+      : "";
 
   const setSpec = (id, change) =>
     onPatch(row.key, (r) => ({
@@ -178,12 +205,20 @@ export default function IncomingItemForm({
         autoComplete="off"
         error={
           errors.identifier ||
+          stockNote ||
           (duplicate
             ? "This identifier is used on another incoming product."
             : undefined)
         }
-        hint="IMEI, serial number, VIN, chassis number or tag. It is checked for duplicates when you save."
-        onChange={(e) => patch({ identifier: e.target.value })}
+        hint={
+          seenNote ||
+          "IMEI, serial number, VIN, chassis number or tag. It is checked for duplicates when you save."
+        }
+        onBlur={checkIdentifier}
+        onChange={(e) => {
+          patch({ identifier: e.target.value });
+          setSeen([]);
+        }}
       />
 
       <div className="form-row form-row--2">

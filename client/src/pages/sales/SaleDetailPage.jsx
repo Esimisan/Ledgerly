@@ -482,7 +482,7 @@ export default function SaleDetailPage() {
         {isTradeIn && <TradeInItemsCard items={tradeIns} symbol={symbol} />}
 
         <section className="card no-print">
-          <h2 className="card__title">Payments taken at the till</h2>
+          <h2 className="card__title">Payments Received</h2>
           <p className="card__sub">
             Money received when the sale was made. Anything not listed here was
             {isTradeIn

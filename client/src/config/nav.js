@@ -30,6 +30,12 @@ export const MAIN_NAV = [
     children: [
       { to: "/inventory/suppliers", label: "Suppliers" },
       {
+        to: "/inventory/trade-ins",
+        label: "Trade-ins",
+        permission: "sales.trade_in",
+        feature: "trade_ins",
+      },
+      {
         to: "/inventory/purchase-orders",
         label: "Purchase orders",
         permission: "purchases.manage",
