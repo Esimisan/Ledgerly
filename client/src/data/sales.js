@@ -278,6 +278,15 @@ export function voidSale({ businessId, saleId, reason }) {
   });
 }
 
+// Adds a saved customer to a walk-in sale. Only works while the sale has no customer.
+export function setSaleCustomer({ businessId, saleId, customerId }) {
+  return supabase.rpc("set_sale_customer", {
+    p_business_id: businessId,
+    p_sale_id: saleId,
+    p_customer_id: customerId,
+  });
+}
+
 // items: [{ saleItemId, quantity, condition }]. refundMethod can be null when the
 // whole refund only cancels debt on the sale.
 export function createReturn({

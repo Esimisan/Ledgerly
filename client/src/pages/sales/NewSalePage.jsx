@@ -225,7 +225,7 @@ export default function NewSalePage() {
       : "Payments are more than the sale total.";
   else if (remainder > 0 && !customer)
     blocker =
-      "Walk-in sales must be paid in full. Choose a customer to put the rest on credit.";
+      "Enter the full payment, or choose a customer to put the unpaid part on credit.";
   const canSave = !blocker && !busy;
 
   // ---------- cart actions ----------
@@ -445,7 +445,7 @@ export default function NewSalePage() {
     if (!isTradeIn)
       return customer
         ? `Anything not paid now is added to ${customer.name}'s balance.`
-        : "Walk-in sale: the full amount must be paid now.";
+        : "No customer needed. The full amount must be paid now, or choose a customer to put part of it on credit.";
     if (payoutCents > 0)
       return "The allowance is more than the price, so the customer pays nothing now. You pay the difference out to them.";
     return `Only the cash the customer pays now goes here. The allowance is not a payment.${customer ? ` Anything not paid is added to ${customer.name}'s balance.` : ""}`;

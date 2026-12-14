@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Banknote,
@@ -9,6 +9,7 @@ import {
   Wallet,
 } from "lucide-react";
 import PageHeader from "../../components/layout/PageHeader";
+import CustomerPicker from "../../components/sales/CustomerPicker";
 import Receipt from "../../components/sales/Receipt";
 import ReturnModal from "../../components/sales/ReturnModal";
 import TradeInItemsCard from "../../components/sales/TradeInItemsCard";
@@ -25,6 +26,8 @@ import {
   listSaleItems,
   listSalePayments,
   listSaleReturns,
+  saleError,
+  setSaleCustomer,
 } from "../../data/sales";
 import { listSaleTradeIns } from "../../data/tradeIns";
 import {
@@ -47,6 +50,13 @@ export default function SaleDetailPage() {
   const [returning, setReturning] = useState(false);
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
+  const [searchParams] = useSearchParams();
+  const [attaching, setAttaching] = useState(
+    () => searchParams.get("addCustomer") === "1",
+  );
+  const [pickedCustomer, setPickedCustomer] = useState(null);
+  const [attachBusy, setAttachBusy] = useState(false);
+  const [attachError, setAttachError] = useState("");
 
   // `key` records which sale and reload the data belongs to. The page counts as
   // loading until it matches, so no state is set at the start of the effect.
@@ -209,6 +219,36 @@ export default function SaleDetailPage() {
     Boolean(sale.customer_id) &&
     Number(sale.amount_outstanding) > 0;
 
+  const canAttachCustomer =
+    can("sales.create") && completed && !sale.customer_id;
+
+  function closeAttach() {
+    setAttaching(false);
+    setPickedCustomer(null);
+    setAttachError("");
+  }
+
+  async function confirmAttach() {
+    if (!pickedCustomer || attachBusy) return;
+    setAttachBusy(true);
+    setAttachError("");
+    const { data, error } = await setSaleCustomer({
+      businessId,
+      saleId: sale.id,
+      customerId: pickedCustomer.id,
+    });
+    setAttachBusy(false);
+    if (error) {
+      setAttachError(saleError(error));
+      return;
+    }
+    closeAttach();
+    setNotice(
+      `${data.customer_name} was added to sale ${data.sale_label}. It now counts in their purchase history.`,
+    );
+    setReload((n) => n + 1);
+  }
+
   function afterVoid(result) {
     const parts = [`Sale ${result.sale_label} was voided.`];
     if (Number(result.amount_paid) > 0)
@@ -304,6 +344,17 @@ export default function SaleDetailPage() {
               >
                 <Printer size={16} aria-hidden="true" /> Print receipt
               </button>
+
+              {canAttachCustomer && !attaching && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => setAttaching(true)}
+                >
+                  Add customer
+                </button>
+              )}
+
               {canRecordPayment && (
                 <Link
                   className="btn btn--primary btn--sm"
@@ -376,6 +427,49 @@ export default function SaleDetailPage() {
             </p>
           )}
         </section>
+
+        {attaching && canAttachCustomer && (
+          <section className="card stack no-print">
+            <div>
+              <h2 className="card__title">Add a customer to this sale</h2>
+              <p className="card__sub">
+                Choose a saved customer. The sale will appear in their history.
+                Prices and totals stay exactly as they were, and the customer
+                cannot be changed afterwards.
+              </p>
+            </div>
+            <CustomerPicker
+              businessId={businessId}
+              symbol={symbol}
+              customer={pickedCustomer}
+              onChange={setPickedCustomer}
+              hint="Search for the customer by name or phone. If they are new, add them on the Customers page first."
+            />
+            {attachError && (
+              <div className="alert alert--danger" role="alert">
+                {attachError}
+              </div>
+            )}
+            <div className="kit-row">
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={!pickedCustomer || attachBusy}
+                onClick={confirmAttach}
+              >
+                {attachBusy ? "Saving…" : "Add customer to sale"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={closeAttach}
+                disabled={attachBusy}
+              >
+                Cancel
+              </button>
+            </div>
+          </section>
+        )}
 
         {!completed && (
           <div className="alert alert--danger no-print" role="status">

@@ -386,7 +386,20 @@ export default function SalesPage() {
                               {s.customer_name || "Customer"}
                             </Link>
                           ) : (
-                            "Walk-in"
+                            <span>
+                              Walk-in
+                              {s.status === "completed" && canCreate && (
+                                <>
+                                  {" "}
+                                  <Link
+                                    className="product-cell__sub"
+                                    to={`/sales/${s.id}?addCustomer=1`}
+                                  >
+                                    Add name
+                                  </Link>
+                                </>
+                              )}
+                            </span>
                           )}
                         </td>
                         <td className="num" data-label="Products">

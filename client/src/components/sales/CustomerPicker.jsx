@@ -17,6 +17,7 @@ export default function CustomerPicker({
   customer,
   onChange,
   required = false,
+  hint = "",
 }) {
   const [term, setTerm] = useState("");
   const debounced = useDebounced(term, 250);
@@ -58,7 +59,8 @@ export default function CustomerPicker({
       <p className="card__sub">
         {required
           ? "Choose the customer who is trading in. Add them on the Customers page first if they are new."
-          : "Walk-in customer. Add a saved customer to apply their discount or to sell on credit."}
+          : hint ||
+            "No customer needed. Leave this empty for a walk-in sale. Add a saved customer to apply their discount or to sell on credit."}
       </p>
       <div className="toolbar__search">
         <Search size={16} aria-hidden="true" />
